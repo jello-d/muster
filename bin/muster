@@ -154,7 +154,11 @@ commands:
   place  [--dry-run] [path...]
          place what is owed: new and changed source, migrations from
          symlinks, orphans; a repo-owned live edit is DISPLACED (kept,
-         verified) first. Never touches a conflict or a merge-back
+         verified) first. Never touches a conflict or a merge-back.
+         WITH PATHS (place, merge-back, capture): only files under
+         them, the exit describes those files alone, and each one the
+         command will not act on is named `declined` with its verdict;
+         a path under no place root is an error (exit 2)
   merge-back [--dry-run] [path...]
          fold user-editable live edits into the source working tree;
          never commits, never writes a source file git reports modified

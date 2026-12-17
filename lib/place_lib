@@ -462,7 +462,9 @@ _pl_rec_cb() {
 
 # placement_records: every destination under every declared root, one
 # record each.
-placement_records() { PL_RETIRE=''; _pl_dest_walk _pl_rec_cb records; }
+# With paths, only files at or under them (M3: a scoped verb's closing read
+# and exit describe its scope, not the whole placement).
+placement_records() { PL_RETIRE=''; _pl_dest_walk _pl_rec_cb records "$@"; }
 
 # _pl_render <porcelain|table|flagged|drift>: exit 1 unless every file is
 # in sync (app-held and unmanaged are in sync by definition: not ours).
@@ -634,7 +636,9 @@ _pl_dest_walk() {
     _d_bad=$(printf '%s\n' "$_d_lay" | while read -r _d_s _d_p; do
       _pl_root_ok "$_d_s" || printf '%s\n' "$_d_s"; done)
     if [ -n "$_d_bad" ]; then
-      _pl_no_source "$_d_mode" "$_d_dst" "$_d_bad"; continue
+      ! _pl_overlaps "$_d_dst" "$@" \
+        || _pl_no_source "$_d_mode" "$_d_dst" "$_d_bad"
+      continue
     fi
     _d_in=$(_pl_inner "$_d_dst")
     { printf '%s\n' "$_d_lay" | while read -r _d_s _d_p; do
@@ -642,16 +646,39 @@ _pl_dest_walk() {
       _pl_baselines "$_d_dst"; _pl_captured_live "$_d_dst"; } | sort -u \
       | while IFS= read -r _d_rel; do
           [ -n "$_d_rel" ] || continue
+          _pl_selected "$_d_dst/$_d_rel" "$@" || continue
           if _pl_owned_elsewhere "$_d_dst/$_d_rel" "$_d_in"; then
             [ "$_d_mode" = records ] || continue
             _pl_shadowed "$_d_dst" "$_d_rel" "$_d_lay"; continue
           fi
-          _pl_selected "$_d_dst/$_d_rel" "$@" || continue
           _pl_resolve "$_d_dst" "$_d_rel" "$_d_lay"
           "$_d_fn"
         done
   done
   _pl_strays "$_d_fn" "$_d_mode" "$@"
+}
+
+# _pl_overlaps <dest-root> [path...]: does the scope touch this root? No
+# paths is everything; else a path at or under it, or it under a path.
+_pl_overlaps() {
+  _v_r=$1; shift
+  [ "$#" -gt 0 ] || return 0
+  for _v_p in "$@"; do
+    _v_p=$(_sv_tilde "$_v_p" | sed 's|/*$||')
+    case $_v_p/ in "$_v_r"/*) return 0 ;; esac
+    case $_v_r/ in "$_v_p"/*) return 0 ;; esac
+  done
+  return 1
+}
+
+# _pl_decline <verb>: a scoped run names a file it will not act on (M3).
+# In sync (or not muster's: app-held, unmanaged) is not a decline.
+_pl_decline() {
+  [ -n "${PL_SCOPED:-}" ] || return 0
+  case $PL_V in in-sync|app-held|unmanaged) return 0 ;; esac
+  printf 'declined   %s: %s, which %s does not take (muster check says' \
+    "$PL_D" "$PL_V" "$1"
+  printf ' what to run)\n'
 }
 
 # _pl_no_source <mode> <dest-root> <failing source roots>: P8's guard.
@@ -834,12 +861,12 @@ _pl_place_cb() {
     printf 'refused    %s: its source %s is a symlink, never placed\n' \
       "$PL_D" "$PL_S"; return 0
   fi
-  _pl_drift_verdict "$PL_V" || return 0
+  _pl_drift_verdict "$PL_V" || { _pl_decline place; return 0; }
   # An AUTO capture directory's work is pre-approved: place takes it.
   if [ "$PL_V" = capture ] && pl_in_auto_capture "$PL_D"; then
     _pl_capture_cb; return
   fi
-  case $PL_V in merge-back|capture) return 0 ;; esac
+  case $PL_V in merge-back|capture) _pl_decline place; return 0 ;; esac
   if [ "$PL_V" = migrate-dir ]; then _pl_migrate_cb; return; fi
   if ! _pl_writable "$PL_D"; then
     printf 'read-only  %s: not writable by this user; reported only\n' \
@@ -915,7 +942,7 @@ _pl_hook() {
 # _pl_merge_cb: P5. Into the source WORKING TREE only, never committing,
 # and never into a source file git reports as modified (someone mid-edit).
 _pl_merge_cb() {
-  [ "$PL_V" = merge-back ] || return 0
+  [ "$PL_V" = merge-back ] || { _pl_decline merge-back; return 0; }
   _pl_durable "$PL_S" || return 0
   if [ -n "$(_pl_git_status "$PL_S")" ]; then
     printf 'skipped    %s: %s is modified in git; leaving it alone\n' \
@@ -1024,7 +1051,7 @@ _pl_is_source() {
 # WORKING TREE. Explicit, like merge-back, and with its guards: never
 # committing, never over a source file git reports modified.
 _pl_capture_cb() {
-  [ "$PL_V" = capture ] || return 0
+  [ "$PL_V" = capture ] || { _pl_decline capture; return 0; }
   _pl_durable "$PL_S" || return 0
   if [ -e "$PL_S" ] && [ -n "$(_pl_git_status "$PL_S")" ]; then
     printf 'skipped    %s: %s is modified in git; leaving it alone\n' \
@@ -1052,14 +1079,36 @@ _pl_act_main() {
   survey_config || return 2
   [ -n "$(_pl_roots)" ] || { echo "muster: no \`place\` roots declared" >&2
     return 2; }
+  _pl_scope "$@" || return 2
   PL_RUN=$(date -u +%Y%m%dT%H%M%SZ)-$$
   PL_FAILS=$(_pl_state)/.place-fails.$$
   mkdir -p "$(_pl_state)" && : > "$PL_FAILS" || return 2
+  PL_SCOPED=; [ "$#" = 0 ] || PL_SCOPED=1
   _pl_walk "$_m_cb" "$@"
   _m_failed=$(wc -l < "$PL_FAILS" | tr -d ' ')
   rm -f -- "$PL_FAILS"
   [ "$_m_failed" = 0 ] || return 2
-  placement_records | _pl_render flagged > /dev/null
+  # The SCOPE's state, read fresh (M3): with paths, a file elsewhere
+  # cannot make this exit 1.
+  placement_records "$@" | _pl_render flagged > /dev/null
+}
+
+# _pl_scope [path...]: every path must be under a declared destination
+# root, or it is a mistake (exit 2): a run over nothing must not read as
+# success. Under a root and holding nothing managed is said, and fine.
+_pl_scope() {
+  for _w_p in "$@"; do
+    _w_p=$(_sv_tilde "$_w_p" | sed 's|/*$||')
+    _w_in=
+    for _w_r in $(_pl_dests); do
+      case $_w_p/ in "$_w_r"/*) _w_in=1 ;; esac
+    done
+    [ -n "$_w_in" ] || { echo "muster: $_w_p is under no place root" >&2
+      return 1; }
+    [ -n "$(placement_records "$_w_p" | sed -n 1p)" ] \
+      || printf 'nothing    %s: no managed file under it\n' "$_w_p"
+  done
+  return 0
 }
 
 place_main() { _pl_act_main _pl_place_cb "$@"; }
@@ -1074,12 +1123,7 @@ placed_main() {
   survey_config || return 2
   [ -n "$(_pl_roots)" ] || { echo "muster: no \`place\` roots declared" >&2
     return 2; }
-  if [ "$#" = 0 ]; then placement_records | _pl_render "$_d_mode"; return
-  fi
-  placement_records | while IFS= read -r _d_r; do
-    _d_p=$(_st_unesc "$(_st_field "$_d_r" path)")
-    if _pl_selected "$_d_p" "$@"; then printf '%s\n' "$_d_r"; fi
-  done | _pl_render "$_d_mode"
+  placement_records "$@" | _pl_render "$_d_mode"
 }
 
 # _pl_diff_side <label> <from> <to> <dest>: one side's change since the

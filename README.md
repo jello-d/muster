@@ -663,7 +663,8 @@ files ARE what was last placed, content and mode. Nothing else is
 stored. The commands:
 
     muster placed [--porcelain] [path...]    each file's verdict
-    muster place [--dry-run] [path...]       place what is owed
+    muster place [--dry-run] [path...]       place what is owed (paths:
+                                             see "scoped" below)
     muster merge-back [--dry-run] [path...]  live edits into the source
     muster capture [--dry-run] [path...]     an app's work into the source
     muster where <path>                      source <-> destination
@@ -672,6 +673,14 @@ stored. The commands:
     muster restore [--dry-run] <path>...     drop a live edit: the source
                                              back, the edit kept 30 days
     muster restored [list | clear ...]       the edits restore kept
+
+SCOPED RUNS (tackup M3): `place`, `merge-back` and `capture` given paths
+judge ONLY the files under them, in cost and in exit status (a fault
+elsewhere cannot make them exit 1), and name every file there they will
+not act on, `--dry-run` included (`declined <path>: conflict, which
+capture does not take`). A path under no place root is an error (exit
+2); one under a root that holds nothing managed says so. `placed <paths>`
+reads the same scoped way.
 
 A LIVE EDIT HAS TWO REMEDIES, and `check` and `resolve` name both under
 the finding, worded for this box:
