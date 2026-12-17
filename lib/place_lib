@@ -79,10 +79,20 @@ _pl_mode() {   # <file> -> permission bits, GNU or BSD stat
 # umask changes them with the content untouched. Judging those bits made a
 # byte-identical rewrite a merge-back FAULT on one box and in-sync on the
 # other (tackup M2, dragonfly 2026-11-11). place still COPIES the whole mode.
+#
+# NO OCTAL ARITHMETIC: `$(( 0644 & 0111 ))` is octal to dash and bash and
+# DECIMAL to ksh93 (without letoctal), so 664 and 644 differed there and a
+# byte-identical file read as `place` or `conflict`; only the five-shell
+# suite saw it. An octal digit's execute bit is its lowest bit, the same in
+# any base, so each of the last three digits is taken mod 2: 755 -> 111.
 _pl_xbits() {   # <file>
   _x_m=$(_pl_mode "$1") || return 1
   [ -n "$_x_m" ] || return 1
-  printf '%s\n' "$(( 0$_x_m & 0111 ))"
+  while [ "${#_x_m}" -lt 3 ]; do _x_m=0$_x_m; done
+  _x_m=${_x_m#"${_x_m%???}"}          # owner, group, other
+  _x_r=${_x_m#?}
+  printf '%s%s%s\n' "$(( ${_x_m%??} % 2 ))" "$(( ${_x_r%?} % 2 ))" \
+    "$(( ${_x_r#?} % 2 ))"
 }
 
 # _pl_same <a> <b>: same content AND same execute bits (P7).
