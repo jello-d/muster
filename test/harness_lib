@@ -209,6 +209,16 @@ STUB
 # h_verdict: the last line of every test. A run that made no checks is
 # not a pass: the count is DERIVED, and zero means the file stopped
 # somewhere above without saying so.
+# h_tails: every `fault` line in $OUT names the command that fixes it, or
+# says plainly that none does (M4): drydock lifts each fault line alone
+# into its run summary, so a remedy on another line never reaches it.
+h_tails() {
+  _ht=$(printf '%s\n' "$OUT" | grep '^fault ' \
+    | grep -v -e 'run: ' -e 'no command: ' || :)
+  assert "every fault line says what to run (M4)${_ht:+: $_ht}" \
+    test -z "$_ht"
+}
+
 h_verdict() {
   [ "$N" -gt 0 ] || fail "no checks ran"
   if [ -n "$FAILS" ]; then

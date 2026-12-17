@@ -34,7 +34,7 @@ cli survey one
 expect_rc 0 "no manage line: repo verbs still run"
 cli placed
 expect_rc 1 "no manage line: path verbs still run (a new file)"
-cli check
+cli check; h_tails
 assert "no manage line: check notes it" \
   has "$OUT" "note   manage     none declared"
 assert "and keeps the implicit profile" has "$OUT" "default"
@@ -46,7 +46,7 @@ for _v in survey owed catch-up sync push stamp; do
   expect_rc 2 "path only: $_v is refused"
   assert "$_v: names the missing line" has "$ERR" "no \`manage repo\` line"
 done
-cli check
+cli check; h_tails
 assert "path only: no implicit repo profile" lacks "$OUT" "default"
 assert "path only: no profile watches placement, noted" \
   has "$OUT" "no profile runs placed or place"
@@ -68,7 +68,7 @@ expect_rc 2 "a path profile with a repo selector is a config error"
 # === a path profile: observe, then act =====================================
 printf 'manage path\nplace-grace 0m\n%s\nprofile config placed -\n' "$PLACE" \
   > "$MUSTER_CONFIG"
-cli check
+cli check; h_tails
 assert "a placed profile: the note is gone" lacks "$OUT" "no profile runs"
 assert "its row names what it covers" has "$OUT" "(every placed path)"
 cli run config
@@ -95,7 +95,7 @@ cli run a
 expect_rc 2 "two acting place profiles: run refused"
 assert "and says why, in the run's stored log" \
   has "$(cat "$_T/state/a/latest.err")" "another acting profile"
-cli check
+cli check; h_tails
 assert "check: the overlap is a fault" has "$OUT" "overlap    a and b"
 
 # === resolve on a path-only box ============================================
@@ -134,7 +134,7 @@ for _p in "profile c placed 1h" "profile c place 1h"; do
   assert "'$_p': named as a path line" has "$ERR" "cfg:2: 'profile c' is a path"
 done
 printf 'manage repo\n' > "$MUSTER_CONFIG"
-cli check
+cli check; h_tails
 assert "repo only: no placement note" lacks "$OUT" "no profile runs placed"
 
 # === the line itself ========================================================
@@ -168,11 +168,11 @@ expect_rc 2 "merge-back into a non-work-tree source: refused"
 assert "it says why" has "$OUT" "not in a git work tree"
 assert "the source is untouched" test "$(cat "$PAY/p.conf")" = shipped
 assert "the live edit is untouched" test "$(cat "$PD/p.conf")" = 'live edit'
-cli check
+cli check; h_tails
 assert "check: the fault says it cannot be merged back" \
-  has "$OUT" "cannot be merged back; make the edit upstream"
+  has "$OUT" "cannot be merged back; run: muster restore $PD/p.conf to drop"
 assert "check: and does not advise merge-back" \
-  lacks "$OUT" "then muster merge-back"
+  lacks "$OUT" "muster merge-back $PD/p.conf"
 mkdir -p "$PD/data"
 echo 'app made' > "$PD/data/new.json"
 cli capture
@@ -230,7 +230,7 @@ assert "and never flagged" starts "$(glast)" "clear muster-g"
 cli place
 # A live edit owing a merge-back: a note within the grace, then a fault.
 echo 'live edit' > "$GD/one.conf"
-cli check
+cli check; h_tails
 assert "a fresh live edit: a note" has "$OUT" "note   place      merge-back"
 assert "naming the grace" has "$OUT" "needs you once unchanged for place-grace"
 assert "not a fault" lacks "$OUT" "fault merge-back"
@@ -238,9 +238,10 @@ grun
 assert "and not in the banner's store" \
   test ! -s "$_T/gstate/config.faults"
 old "$GD/one.conf" "$GS/one.conf"
-cli check
+cli check; h_tails
 expect_rc 3 "the same edit past the grace: a fault"
-assert "with its command" has "$OUT" "then muster merge-back"
+assert "with its literal command, path filled in (M4)" \
+  has "$OUT" "run: muster merge-back $GD/one.conf to keep it, or muster"
 grun
 assert "now in the banner's store" has "$(cat "$_T/gstate/config.faults")" \
   "merge-back $GD/one.conf"

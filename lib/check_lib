@@ -62,10 +62,10 @@ _ck_profile() {
   shift 4
   if [ "$_p_d" = manual ] && [ "$_p_e" != - ]; then
     _ck_add fault "interval   $_p_n: every $_p_e, but driven by nothing" \
-      "(manual); declare a driver, or write -"
+      "(manual); no command: in $SV_CONFIG, declare a driver, or write -"
   elif [ "$_p_d" != manual ] && [ "$_p_e" = - ]; then
     _ck_add fault "interval   $_p_n: driven by $_p_d with no interval to" \
-      "judge its runs against"
+      "judge its runs against; no command: give it one in $SV_CONFIG"
   fi
   if [ "$(sv_verb_kind "$_p_v")" = path ]; then
     _p_names='(every placed path)'
@@ -78,13 +78,15 @@ _ck_profile() {
         /*/) [ -n "$(_rn_expand "$_p_s")" ] \
                || _ck_add note "unmatched  $_p_n: $_p_s matches no repo here" ;;
         *) if _ck_literal_missing "$_p_s"; then
-             _ck_add fault "missing    $_p_n: $_p_s is not a repo here"
+             _ck_add fault "missing    $_p_n: $_p_s is not a repo here;" \
+               "no command: clone it, or drop it from $SV_CONFIG"
            fi ;;
       esac
     done
     _p_names=$(_rn_expand "$@" | tr '\n' ' ' | sed 's/ $//')
     [ -n "$_p_names" ] \
-      || _ck_add fault "empty      $_p_n: selects no repos on this box"
+      || _ck_add fault "empty      $_p_n: selects no repos on this box;" \
+        "no command: fix its selectors in $SV_CONFIG"
   fi
   printf '%-12s  %-8s  %-5s  %-8s  %s\n' "$_p_n" "$_p_v" "$_p_e" "$_p_d" \
     "${_p_names:-(none)}"
@@ -148,9 +150,13 @@ _ck_flags() {
   _f_k=drift
   [ -n "$_f_cmd" ] && command -v "$_f_cmd" >/dev/null 2>&1 || _f_k=fault
   while IFS= read -r _f_s; do
+    if [ "$_f_k" = fault ]; then
+      _f_fix="no command: no notifier is reachable to clear it; fix the"
+      _f_fix="$_f_fix notify line in $SV_CONFIG, then muster schedule install"
+    else _f_fix="run: muster schedule install"
+    fi
     _ck_add "$_f_k" "flag       $_f_s: raised by muster and no longer" \
-      "valid (its profile is not declared, or nothing is placed); a run" \
-      "or schedule install clears it"
+      "valid (its profile is not declared, or nothing is placed); $_f_fix"
   done <<FLAGS
 $_f_st
 FLAGS
@@ -181,13 +187,18 @@ _ck_runs() {
       k = $i; sub(/=.*/, "", k); v = $i; sub(/^[^=]*=/, "", v); f[k] = v
     }
     print f["profile"], f["every"], f["driver"], f["status"] }')
+  # The remedy follows the driver: muster's own timers are reinstalled
+  # (enable --now) by schedule install; another driver is the integrator's.
+  if [ "$3" = systemd ]; then _r_fix="run: muster schedule install"
+  else _r_fix="no command: its $3 driver must run it (muster run $1 by hand)"
+  fi
   case $4 in
     stale) _ck_add fault "stale      $1: last run older than twice its" \
-             "interval ($2); its $3 driver has stopped running it" ;;
+             "interval ($2); its $3 driver has stopped running it; $_r_fix" ;;
     never) _ck_add fault "never      $1: driven by $3 every $2, and has" \
-             "never run" ;;
+             "never run; $_r_fix" ;;
     failed) _ck_add fault "failed     $1: its last run could not run" \
-              "(see muster report)" ;;
+              "(see muster report); run: muster report, then muster run $1" ;;
   esac
 }
 
@@ -225,14 +236,16 @@ STORES
   _c_ov=$(_rn_overlaps)
   while read -r _c_a _c_b _c_r; do
     [ -z "$_c_r" ] \
-      || _ck_add fault "overlap    $_c_a and $_c_b both act on $_c_r"
+      || _ck_add fault "overlap    $_c_a and $_c_b both act on $_c_r;" \
+        "no command: make one select differently in $SV_CONFIG"
   done <<OVERLAPS
 $_c_ov
 OVERLAPS
   [ -z "$(_pl_roots)" ] || _ck_placement
   _ck_flags
   _c_np=$(run_notify_problem)
-  [ -z "$_c_np" ] || _ck_add fault "notify     $_c_np"
+  [ -z "$_c_np" ] || _ck_add fault "notify     $_c_np; no command: fix" \
+    "the notify line in $SV_CONFIG"
   _ck_schedule
   if [ -z "$(_sv_cfg_all driver)" ]; then
     _ck_add note "driver     none declared, so profiles without driver=" \
@@ -291,37 +304,63 @@ placement_findings() {
       new|missing|place|converged|migrate|migrate-dir|displace|orphan)
         echo "drift place      $_g_v $_g_p" ;;
       shadowed) echo "fault place      shadowed $_g_p: a more specific" \
-        "root owns this path; remove it from one of the two sources" ;;
+        "root owns this path; no command: remove" \
+        "$(_st_unesc "$(_st_field "$_g_r" source)") from its source tree" ;;
       source-link) echo "fault place      source-link $_g_p: its source" \
-        "is a symlink, which is never placed; make it a file or move it" \
+        "is a symlink, which is never placed; no command: make" \
+        "$(_st_unesc "$(_st_field "$_g_r" source)") a file, or move it" \
         "out of the root" ;;
       merge-back|capture)
         _g_s=$(_st_unesc "$(_st_field "$_g_r" source)")
         if ! pl_in_worktree "$_g_s"; then
           echo "fault $(printf '%-10s' "$_g_v") $_g_p: a live edit, and" \
             "its source $_g_s is not" \
-            "in a git work tree, so it cannot be merged back; make the" \
-            "edit upstream (muster diff shows it)"
+            "in a git work tree, so it cannot be merged back; run: muster" \
+            "restore $_g_p to drop it (to keep it, make the edit upstream;" \
+            "muster diff $_g_p shows it)"
         elif [ "$_g_v" = capture ]; then
           echo "fault capture    $_g_p: an application's work not yet in" \
-            "the source; review it (muster diff), then muster capture"
+            "the source; run: muster capture $_g_p to keep it, or muster" \
+            "restore $_g_p to drop it (muster diff $_g_p shows it)"
         else
           echo "fault merge-back $_g_p: a live edit not yet in the source;" \
-            "review it (muster diff), then muster merge-back"
+            "run: muster merge-back $_g_p to keep it, or muster restore" \
+            "$_g_p to drop it (muster diff $_g_p shows it)"
         fi ;;
+      conflict) echo "fault place      conflict $_g_p: changed live AND in" \
+        "the source; run: muster restore $_g_p to take the source (to keep" \
+        "yours, merge it into $(_st_unesc "$(_st_field "$_g_r" source)") by" \
+        "hand, then muster place $_g_p; muster diff $_g_p shows both)" ;;
       layered) echo "fault place      layered $_g_p: supplied by two" \
         "layers, $(_st_unesc "$(_st_field "$_g_r" source)") and" \
         "$(_st_unesc "$(_st_field "$_g_r" also)"); nothing is placed until" \
-        "one of them stops supplying it" ;;
+        "one of them stops supplying it; no command: remove one of the two" ;;
       unlayered) _g_l=$(_st_unesc "$(_st_field "$_g_r" source)")
-        if [ "$_g_l" = unrecorded ]; then _g_l="is unrecorded"
-        else _g_l="$_g_l is no longer declared"; fi
-        echo "fault place      unlayered $_g_p: its layer $_g_l and no" \
+        if [ "$_g_l" = unrecorded ]; then _g_w="is unrecorded"
+        else _g_w="$_g_l is no longer declared"; fi
+        echo "fault place      unlayered $_g_p: its layer $_g_w and no" \
           "layer supplies it, so nothing is removed; if that layer is" \
-          "meant to go, muster retire it" ;;
+          "meant to go, run: muster retire $_g_l" ;;
       unhomed) echo "fault capture    unhomed $_g_p: an application's" \
         "file in a capture directory that is in no single layer's source," \
-        "so there is no one place to capture it to" ;;
+        "so there is no one place to capture it to; no command: make" \
+        "$(_st_unesc "$(_st_field "$_g_r" source)") exist in exactly one" \
+        "layer's source, or run: muster restore $_g_p to drop the file" ;;
+      foreign) echo "fault place      foreign $_g_p: a link muster did not" \
+        "make; if muster should own the path, run: rm $_g_p, then muster" \
+        "place $_g_p" ;;
+      linked-dir) echo "fault place      linked-dir $_g_p: seen through a" \
+        "directory link to somewhere else; no command: remove that link" \
+        "if muster should own the path, then muster place" ;;
+      read-only) echo "fault place      read-only $_g_p: not writable by" \
+        "you, so muster only reports it; no command: someone with write" \
+        "access must place it" ;;
+      unreadable) echo "fault place      unreadable $_g_p: cannot be read;" \
+        "no command: fix its permissions" ;;
+      no-source) echo "fault place      no-source $_g_p: its source root" \
+        "$(_st_unesc "$(_st_field "$_g_r" source)") is missing, unreadable" \
+        "or empty, so nothing under it is placed or removed; no command:" \
+        "restore that source tree" ;;
       *) echo "fault place      $_g_v $_g_p" ;;
     esac
     case $_g_v in merge-back|capture|conflict)
@@ -336,7 +375,9 @@ RECORDS
   placement_displaced | while read -r _g_run _g_path; do
     [ -n "$_g_path" ] || continue
     echo "fault displaced  $_g_path (run $_g_run): a repo-owned live" \
-      "edit kept aside; review it, then muster displaced clear"
+      "edit kept aside in $(_pl_state)/displaced/$_g_run$_g_path; salvage" \
+      "what you want from it, then run: muster displaced clear $_g_run" \
+      "$_g_path"
   done
 }
 
@@ -369,7 +410,8 @@ _ck_schedule() {
   if [ -n "$(_sc_wanted "$(run_profiles)")" ] \
     && ! command -v systemctl >/dev/null 2>&1; then
     _ck_add fault "no-systemd profiles are driven by systemd, and there is" \
-      "no systemctl here"
+      "no systemctl here; no command: declare driver manual or external" \
+      "in $SV_CONFIG"
     return 0
   fi
   if _c_out=$(_sc_findings 2>&1); then

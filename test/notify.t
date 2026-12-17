@@ -98,7 +98,7 @@ assert "old flagged again" has "$(flags)" "muster-old"
 printf 'profile new owed - one\nprofile keep owed - two\n' | h_cfg "$C/a"
 cli flag-holds muster-old
 expect_rc 1 "flag-holds: a profile no longer declared is resolved"
-cli check
+cli check; h_tails
 assert "check: the stale flag is drift" \
   has "$OUT" "drift  flag       muster-old: raised by muster and no longer"
 "$_T/notifier" reconcile
@@ -112,7 +112,7 @@ printf 'profile new owed - one\nprofile keep owed - two\n' | h_cfg "$C/a"
 cli run keep
 assert "the next run of ANY profile sweeps it" lacks "$(flags)" "muster-old"
 assert "and its record" test ! -e "$S/notified/muster-old"
-cli check
+cli check; h_tails
 assert "check: nothing stale left" lacks "$OUT" "flag       muster-old"
 
 # === schedule install sweeps too (where a rename is applied) ================
@@ -151,7 +151,7 @@ printf 'profile new owed - one\n' | h_cfg "$C/a"
 MUSTER_NOTIFY=$_T/no-such-notifier cli check
 expect_rc 3 "stale flag, notifier unreachable: a fault"
 assert "named" has "$OUT" "fault  flag       muster-old"
-cli check
+cli check; h_tails
 expect_rc 1 "with the notifier back: drift again"
 
 # === a failing notifier records nothing ===================================

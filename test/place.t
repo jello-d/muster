@@ -140,7 +140,7 @@ assert "place never touches a merge-back: the live edit stays" \
   has "$(cat "$DST/app/a.conf")" "live edit"
 # A pending merge-back is a FAULT: it is an explicit verb no apply runs,
 # so as drift it would schedule an apply that could never clear it.
-OUT=$("$MUSTER" check 2>&1); RC=$?
+OUT=$("$MUSTER" check 2>&1); RC=$?; h_tails
 expect_rc 3 "check: a pending merge-back is a FAULT"
 assert "check says what to do" \
   has "$OUT" "fault  merge-back $DST/app/a.conf: a live edit not yet"
@@ -206,9 +206,11 @@ act merge-back
 assert "a conflict: place and merge-back leave live alone" \
   test "$(cat "$DST/app/a.conf")" = 'live x'
 assert "a conflict: and the source" test "$(cat "$SRC/app/a.conf")" = 'source y'
-OUT=$("$MUSTER" check 2>&1); RC=$?
+OUT=$("$MUSTER" check 2>&1); RC=$?; h_tails
 expect_rc 3 "check: a conflict is a FAULT"
 assert "check names it" has "$OUT" "fault  place      conflict $DST/app/a.conf"
+assert "conflict: the command, path filled in (M4)" \
+  has "$OUT" "run: muster restore $DST/app/a.conf to take the source"
 echo 'source y' > "$DST/app/a.conf"
 pl
 expv "$DST/app/a.conf" converged
@@ -233,14 +235,16 @@ assert "and only then was live overwritten" same "$SRC/shared/ro.conf" \
   "$DST/shared/ro.conf"
 OUT=$("$MUSTER" displaced 2>&1)
 assert "displaced lists it" has "$OUT" "$DST/shared/ro.conf"
-OUT=$("$MUSTER" check 2>&1); RC=$?
+OUT=$("$MUSTER" check 2>&1); RC=$?; h_tails
 expect_rc 3 "check: a kept edit is a FAULT until cleared"
 assert "check names it" has "$OUT" "fault  displaced  $DST/shared/ro.conf"
 _run=$("$MUSTER" displaced | awk '{print $1; exit}')
+assert "displaced: the command, run and path filled in (M4)" \
+  has "$OUT" "run: muster displaced clear $_run $DST/shared/ro.conf"
 OUT=$("$MUSTER" displaced clear "$_run" "$DST/shared/ro.conf" 2>&1)
 assert "clear names what it removed" has "$OUT" "cleared    $DST/shared/ro.conf"
 assert "and it is gone from the store" test -z "$("$MUSTER" displaced)"
-OUT=$("$MUSTER" check 2>&1); RC=$?
+OUT=$("$MUSTER" check 2>&1); RC=$?; h_tails
 expect_rc 0 "check once cleared"
 
 # === deletions: intent comes from the source only (P8) =======================
@@ -380,7 +384,7 @@ expv "$DST/elsedir/f.conf" linked-dir
 act place
 assert "a foreign directory link is left alone" \
   test "$(readlink "$DST/elsedir")" = "$_T/someone-else"
-OUT=$("$MUSTER" check 2>&1); RC=$?
+OUT=$("$MUSTER" check 2>&1); RC=$?; h_tails
 expect_rc 3 "check: a foreign directory link is a FAULT"
 rm -f "$DST/elsedir"
 g "$TK" rm -q -r link/config/elsedir; g "$TK" commit -m unelse
@@ -410,7 +414,7 @@ assert "place: nothing is created for it" \
 assert "place: its siblings are placed regardless" \
   same "$SRC/shims/data.conf" "$DST/shims/data.conf"
 assert "place: the exec bit survives" test "$(mode "$DST/shims/toolx")" = 755
-OUT=$("$MUSTER" check 2>&1); RC=$?
+OUT=$("$MUSTER" check 2>&1); RC=$?; h_tails
 expect_rc 3 "check: a source symlink is a FAULT"
 assert "check: names it, with the remedy" \
   has "$OUT" "source-link $DST/shims/aliasx: its source is a symlink"
@@ -528,7 +532,7 @@ act place
 assert "place never takes an app's new file" test ! -e "$SRC/kprof/two.conf"
 expect_rc 1 "place with a capture pending: something left, nothing failed"
 assert "place does not even try (no FAILED)" lacks "$OUT" FAILED
-OUT=$("$MUSTER" check 2>&1); RC=$?
+OUT=$("$MUSTER" check 2>&1); RC=$?; h_tails
 expect_rc 3 "check: a pending capture is a FAULT"
 assert "check says what to do" \
   has "$OUT" "fault  capture    $DST/kprof/two.conf"
@@ -646,7 +650,7 @@ assert "auto capture dir: seeded from source" same "$SRC/kauto/a1.conf" \
   "$DST/kauto/a1.conf"
 echo 'auto new by the app' > "$DST/kauto/a2.conf"
 echo 'auto one, rearranged' > "$DST/kauto/a1.conf"
-OUT=$("$MUSTER" check 2>&1); RC=$?
+OUT=$("$MUSTER" check 2>&1); RC=$?; h_tails
 assert "check: a pre-approved capture is drift, not a fault" \
   has "$OUT" "drift  place      capture $DST/kauto/a2.conf"
 assert "check: and not reported as a fault" \
@@ -722,7 +726,7 @@ assert "a missing source root is no-source, one record" \
 act place
 assert "a missing source root removes NOTHING" test -f "$DST/app/a.conf"
 assert "nor any baseline" test -f "$MIR/app/a.conf"
-OUT=$("$MUSTER" check 2>&1); RC=$?
+OUT=$("$MUSTER" check 2>&1); RC=$?; h_tails
 expect_rc 3 "check: a missing source root is a FAULT"
 mv "$_T/src-away" "$SRC"
 mkdir -p "$_T/emptysrc"
@@ -880,7 +884,7 @@ expv "$DST/apps/code/stray.json" shadowed
 act place
 assert "shadowed: never placed by the outer root" \
   test ! -e "$DST/apps/code/stray.json"
-OUT=$("$MUSTER" check 2>&1); RC=$?
+OUT=$("$MUSTER" check 2>&1); RC=$?; h_tails
 expect_rc 3 "check: a shadowed source is a FAULT"
 g "$TK" rm -q -r link/config/apps; g "$TK" commit -m unstray
 # The SAME source root twice: a layer is declared once (P14), refused.

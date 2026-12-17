@@ -40,7 +40,7 @@ mkdir -p "$DST/app"   # the capture dir: an app makes it, git cannot
 
 # === check offers both remedies, worded for THIS box =======================
 echo 'live edit' > "$DST/a.conf"
-cli check
+cli check; h_tails
 expect_rc 3 "a live edit past the grace is a fault"
 assert "the finding is unchanged" \
   has "$OUT" "fault  merge-back $DST/a.conf: a live edit not yet in the"
@@ -55,7 +55,7 @@ printf '#!/bin/sh\nprintf "%%s|%%s\\n" "$1" "$2" >> %s\nexit 0\n' "$HLOG" \
 chmod +x "$HOOK"
 cfg "merge-back-hook $HOOK
 "
-cli check
+cli check; h_tails
 assert "keep it, with a hook: the hook commits it" \
   has "$OUT" "keep it:  muster merge-back $DST/a.conf   (the merge-back hook"
 cli run p
@@ -130,7 +130,7 @@ cli restored list
 assert "restored list shows it" has "$OUT" "$DST/a.conf"
 cli displaced list
 assert "and it is NOT a displaced edit" lacks "$OUT" "$DST/a.conf"
-cli check
+cli check; h_tails
 expect_rc 0 "after restore: nothing needs you"
 cli placed --porcelain
 assert "and the file is in sync" has "$OUT" "a.conf verdict=in-sync"
@@ -139,7 +139,7 @@ echo 'upstream' > "$SRC/b.conf"; g "$TK" commit -qam up
 echo 'mine' > "$DST/b.conf"
 cli placed --porcelain
 assert "a conflict, first" has "$OUT" "b.conf verdict=conflict"
-cli check
+cli check; h_tails
 assert "conflict: keep it means merge by hand" \
   has "$OUT" "keep it:  merge it into $SRC/b.conf by hand"
 cli restore "$DST/b.conf"

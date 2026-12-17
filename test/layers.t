@@ -77,7 +77,7 @@ assert "where names the layer" \
 act where "$DST/mux/mux.conf"
 assert "where: a per-file policy still applies by destination" \
   has "$OUT" "(repo-owned, layer $DESK)"
-act check
+act check; h_tails
 expect_rc 0 "check: two layers in sync are clean"
 
 # === two layers supplying one file: a fault, nothing placed =================
@@ -90,7 +90,7 @@ assert "layered: names one layer" has "$OUT" "source=$BASE/wm/wm.conf"
 assert "layered: and the other" has "$OUT" "also=$DESK/wm/wm.conf"
 act place
 assert "layered: nothing placed" test "$(cat "$DST/wm/wm.conf")" = wm
-act check
+act check; h_tails
 expect_rc 3 "check: layered is a FAULT"
 assert "check: names both layers" \
   has "$OUT" "layered $DST/wm/wm.conf: supplied by two layers"
@@ -141,9 +141,11 @@ expect_rc 1 "place with an unlayered file: something left"
 assert "unlayered: nothing removed" test -f "$DST/wm/wm.conf"
 assert "the orphan of the declared layer IS removed" \
   test ! -e "$DST/sh/gone"
-act check
+act check; h_tails
 expect_rc 3 "check: unlayered is a FAULT"
 assert "check: names the layer" has "$OUT" "its layer $DESK is no longer"
+assert "check: and the command, the layer filled in (M4)" \
+  has "$OUT" "run: muster retire $DESK"
 assert "check: and the remedy" has "$OUT" "muster retire"
 
 # === retire: one layer, under P4 ============================================
@@ -202,22 +204,24 @@ act place
 expect_rc 0 "place, both layers again"
 # Baselines placed before layers were recorded: no record at all.
 find "$S/layer" -type f -exec rm -f {} +
-act check
+act check; h_tails
 assert "check notes baselines with no layer recorded" \
   has "$OUT" "placed file(s) with no layer recorded"
 act place
 expect_rc 0 "place backfills"
 assert "backfilled: the record is back" \
   test "$(rec "$DST/wm/wm.conf")" = "$DESK user-editable"
-act check
+act check; h_tails
 assert "and the note is gone" lacks "$OUT" "no layer recorded"
 # Unrecorded AND unsupplied: unknown cause, so unlayered, never an orphan.
 rm -f "$S/layer$DST/wm/wm.conf"
 g "$TK" rm -q "$DESK/wm/wm.conf"; g "$TK" commit -m rm-wm
 pl
 expv "$DST/wm/wm.conf" unlayered
-act check
+act check; h_tails
 assert "check: an unrecorded layer says so" has "$OUT" "its layer is unrecorded"
+assert "check: and the command for it (M4)" \
+  has "$OUT" "run: muster retire unrecorded"
 act place
 assert "unrecorded: nothing removed by place" test -f "$DST/wm/wm.conf"
 act retire unrecorded
@@ -264,7 +268,7 @@ expv "$DST/app/data/second.json" unhomed
 act capture
 assert "unhomed: nothing captured" test ! -e "$BASE/app/data/second.json"
 assert "unhomed: in neither layer" test ! -e "$DESK/app/data/second.json"
-act check
+act check; h_tails
 expect_rc 3 "check: unhomed is a FAULT"
 assert "check: says why" has "$OUT" "in no single layer's source"
 

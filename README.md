@@ -562,6 +562,17 @@ by the remedy it wants:
             `never`, `failed`), or placed config needing a person
             (`merge-back`, `capture`, `conflict`, a displaced edit, a
             `source-link`, a link it will not touch)
+
+EVERY FAULT LINE STANDS ALONE (agreed with the integrator, M4): it says
+what is wrong, which path, and ends with one of two tails, so a tool
+that lifts the line alone into a summary (drydock does) loses nothing:
+
+    ...; run: <the literal command, paths filled in>
+    ...; no command: <what a person must change, and where>
+
+A live edit names both of its commands on the one line (`run: muster
+merge-back <p> to keep it, or muster restore <p> to drop it`); the
+indented `see it / keep it / drop it` lines under it are for people.
     note    shown, never counted: a pattern matching nothing here, an
             undeclared driver, a `hold` that matches nothing, a run
             store left by a profile no longer declared (deleting that
@@ -665,7 +676,7 @@ stored. The commands:
 A LIVE EDIT HAS TWO REMEDIES, and `check` and `resolve` name both under
 the finding, worded for this box:
 
-    fault  merge-back ~/bin/wl: a live edit not yet in the source; ...
+    fault  merge-back ~/bin/wl: a live edit not yet in the source; run: ...
              see it:   muster diff ~/bin/wl
              keep it:  muster merge-back ~/bin/wl   (then commit it in ...)
              drop it:  muster restore ~/bin/wl   (your edit is kept 30 days)

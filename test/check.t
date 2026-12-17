@@ -25,6 +25,7 @@ ck() {   # <config lines...>: write them, run check
   printf '%s\n' "$@" | h_cfg "$MUSTER_CONFIG"
   OUT=$("$MUSTER" check 2>"$_T/err" </dev/null)
   RC=$?
+  h_tails
   ERR=$(cat "$_T/err")
 }
 # The POLICY tests run undriven, so no run or unit can be a finding.
@@ -163,11 +164,11 @@ rm -f "$_T/state/a/latest.meta" "$_T/state/a/latest.records" \
   "$_T/state/a/latest.err"
 touch -t 200001010000 "$HOME/.config/systemd/user/muster-a.timer" \
   "$MUSTER_CONFIG"
-OUT=$("$MUSTER" check 2>/dev/null); RC=$?
+OUT=$("$MUSTER" check 2>/dev/null); RC=$?; h_tails
 expect_rc 3 "an old intent that has never run"
 assert "never named" has "$OUT" "fault  never      a:"
 _tj 1800
-OUT=$("$MUSTER" check 2>/dev/null); RC=$?
+OUT=$("$MUSTER" check 2>/dev/null); RC=$?; h_tails
 expect_rc 0 "never run, but systemd has it due within the hour: pending"
 rm -f "$H_SYS/timers.json"
 "$MUSTER" run a >/dev/null 2>&1
