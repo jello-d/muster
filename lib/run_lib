@@ -218,7 +218,7 @@ _rn_flagged() {
   esac
   _rn_m=flagged
   [ "$(sv_verb_kind "$1")" != path ] || _rn_m=due
-  "$_rn_r" "$_rn_m" < "$2" 2>/dev/null | awk -v keys="$_rn_k" \
+  "$_rn_r" "$_rn_m" 2>/dev/null < "$2" | awk -v keys="$_rn_k" \
     -v vk="$_rn_v" -v now="$(date +%s)" -v max="$RN_UNREACH_MAX" '{
     split("", f)
     for (i = 1; i <= NF; i++) {
