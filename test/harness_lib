@@ -6,6 +6,9 @@
 # Sourced by a test/*.t AFTER it sets H_NAME (its name in the verdict).
 # shellcheck disable=SC2034  # MUSTER, OUT, RC and friends are for the test
 
+# A test run on its own is jailed too (test/run already is).
+[ -n "${TEST_JAILED:-}" ] || exec "$(dirname -- "$0")/jail" sh "$0" "$@"
+
 : "${H_NAME:?set H_NAME before sourcing harness_lib}"
 HERE=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd -P) \
   || { echo "FAIL $H_NAME: cannot find test/"; exit 1; }

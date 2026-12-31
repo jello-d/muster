@@ -3,6 +3,9 @@
 # it has to say WHICH: a run that neither passes nor explains itself is the
 # worst outcome, because the summary reads like a pass.
 set -u
+# Every run is JAILED (test/jail, vendored from agent-tools; its walls
+# in test/jail.conf).
+[ -n "${TEST_JAILED:-}" ] || exec "$(dirname -- "$0")/jail" sh "$0" "$@"
 _dir=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 _rc=0 _silent=
 for _t in "$_dir"/*.t; do

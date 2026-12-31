@@ -11,6 +11,9 @@
 #
 # Exit 0 only when every shell passed, and at least one ran.
 set -u
+# JAILED HERE, once: entered later, by test/run, the jail would clear
+# MUSTER_SHELL and every shell would test dash.
+[ -n "${TEST_JAILED:-}" ] || exec "$(dirname -- "$0")/jail" sh "$0" "$@"
 _dir=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 _rc=0 _ran='' _bad=''
 for _s in dash bash ksh mksh zsh yash posh; do
