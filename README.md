@@ -74,12 +74,15 @@ as before (both) and `check` notes it; a coming release will require it.
                             shadowed, nothing links into this tree, runs
     ./setup.sh uninstall    remove the link and the copy, if they are ours
     ./setup.sh paths        where the command, payload, config, state live
+    ./setup.sh deps         the system deps (share/deps), one per line
 
 The installed copy (the payload) is built beside the live one, proven to
 run, then swapped in whole, so the install outlives the tree it came
 from and never changes under a running muster. The command finds `lib/`
 beside itself through the link. This is the package contract tackup
-installs through.
+installs through. The system deps are `share/deps`, the only list: `check`
+probes it and a provisioner installs from it (grammar: shared-notes
+`_install-placement.md`, "setup.sh deps").
 
 ## Usage
 

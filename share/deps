@@ -1,0 +1,22 @@
+# share/deps - muster's system deps, its ONLY list. `sh setup.sh deps`
+# prints it, `sh setup.sh check` probes it, and the tests read it, never a
+# copy of the names. Grammar and rules: shared-notes
+# _install-placement.md, "setup.sh deps".
+#
+#   <scope> <kind> <arg> <pkg>      pkg `-`: no apt package provides it
+
+# --- runtime ---------------------------------------------------------------
+# the survey, fetch and fast-forward are git
+runtime cmd git git
+
+# --- optional --------------------------------------------------------------
+# an ssh remote is fetched over ssh (BatchMode, so it never prompts)
+optional cmd ssh openssh-client
+
+# --- test ------------------------------------------------------------------
+# the fixtures are real repos
+test cmd git        git
+# lint.t runs every shell file through shellcheck
+test cmd shellcheck shellcheck
+# sync.t gives a holder a real terminal with script(1)
+test cmd script     bsdutils

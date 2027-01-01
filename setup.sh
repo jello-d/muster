@@ -13,6 +13,7 @@
 #   ./setup.sh paths       where everything lives, `<name> TAB <path>`
 #   ./setup.sh test        run the in-repo suite (test/run)
 #   ./setup.sh version     the packaged version
+#   ./setup.sh deps        the system deps (share/deps), one per line
 #
 # POSIX sh, non-privileged: muster reads the user's own checkouts and
 # nothing root touches, so it lives in ~/.local (the house install-
@@ -48,10 +49,15 @@ _SHIPPED="bin lib"
 # Written first into every payload this script builds. Nothing is ever
 # deleted from a directory that does not carry it.
 _MARK=.muster-payload
-# HARD: the survey cannot run without them. SOFT: one verb degrades.
-DEPS_HARD="git awk sed"
-DEPS_SOFT="systemctl timeout"
 RC=0
+
+# --- deps: share/deps, probed through lib/deps_lib ------------------------
+# lib/deps_lib is the shared-notes canonical, vendored; the list is the only
+# copy of the names. deps_report renders it: a missing runtime dep FAILs,
+# a missing test dep WARNs, optional deps are counted, never probed.
+. "$_root/lib/deps_lib"
+# MUSTER_DEPS_LIST is a TEST seam (test/deps.t feeds a list it can fail).
+DEPS_LIST=${MUSTER_DEPS_LIST:-$_root/share/deps}
 
 if [ -t 1 ] && [ -z "${NO_COLOR:-}" ]; then
   _G=$(printf '\033[32m'); _R=$(printf '\033[31m')
@@ -212,14 +218,7 @@ do_check() {
     bad "the installed muster does not run: \`$_want help\` failed"
   fi
   _ck_clone_links
-  for _d in $DEPS_HARD; do
-    if command -v "$_d" >/dev/null 2>&1; then ok "dep $_d present"
-    else bad "dep $_d absent (the survey cannot run)"; fi
-  done
-  for _d in $DEPS_SOFT; do
-    if command -v "$_d" >/dev/null 2>&1; then ok "dep $_d present"
-    else warn "dep $_d absent (a verb degrades)"; fi
-  done
+  deps_report "$DEPS_LIST" '  ' || RC=1
 }
 
 do_paths() {
@@ -231,7 +230,7 @@ do_paths() {
   printf 'state\t%s\n'   "${MUSTER_STATE_DIR:-$_p_st}"
 }
 
-_U="usage: setup.sh [install|uninstall|check|paths|test|version]"
+_U="usage: setup.sh [install|uninstall|check|paths|test|version|deps]"
 case "${1:-install}" in
   install)   do_install ;;
   uninstall) do_uninstall ;;
@@ -239,6 +238,10 @@ case "${1:-install}" in
   paths)     do_paths ;;
   test)      exec sh "$_root/test/run" ;;
   version)   echo "$PKG $VERSION" ;;
+  deps)      [ "$#" -le 1 ] || {
+               echo "setup.sh: deps takes no option ('$2'): one list" >&2
+               exit 1; }
+             deps_lines < "$DEPS_LIST" ;;
   -h|--help|help) echo "$_U" ;;
   *) echo "$_U" >&2; exit 2 ;;
 esac

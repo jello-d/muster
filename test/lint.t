@@ -12,8 +12,12 @@ set -u
 
 ROOT=$(git -C "$(dirname -- "$0")" rev-parse --show-toplevel 2>/dev/null) \
   || { echo "FAIL lint: not a git repo"; exit 1; }
-if ! command -v shellcheck >/dev/null 2>&1; then
-  echo "skip lint: shellcheck is not installed"
+# the skip names the package from share/deps, never a second copy
+. "$ROOT/lib/deps_lib"
+if ! deps_probe cmd shellcheck; then
+  _p=$(deps_lines < "$ROOT/share/deps" | awk '$3 == "shellcheck" { print $4 }')
+  [ -n "$_p" ] || { echo "FAIL lint: share/deps lacks shellcheck"; exit 1; }
+  echo "skip lint: needs $(deps_want cmd shellcheck "$_p")"
   exit 0
 fi
 
