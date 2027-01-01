@@ -74,6 +74,11 @@ chmod +x "$_T/dstub/apt-get" "$_T/dstub/sudo"
 DLOG=$_T/dlog DHAVE=$_T/dhave
 export DLOG DHAVE
 printf 'runtime file %s-a pkg-a\n' "$DHAVE" > "$L"
+# The family is this fixture's, never the host's: on a Fedora or Arch box
+# the host's os-release would take dnf or pacman, and no apt-get would run.
+printf 'ID=ubuntu\n' > "$_T/os-release"
+DEPS_OS_RELEASE=$_T/os-release
+export DEPS_OS_RELEASE
 SP=$_T/dstub:$PATH
 PATH=$SP MUSTER_DEPS_LIST=$L st deps install bogus
 expect_rc 1 "deps install with a bad scope"
