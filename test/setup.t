@@ -140,7 +140,8 @@ rmdir "$P/bin" "$P"
 # scratch copy of the tree installs, then is moved away entirely.
 C=$_T/clone
 mkdir -p "$C"
-cp -R "$TREE/bin" "$TREE/lib" "$TREE/setup.sh" "$C/"
+# share/ too: install reads share/deps first (deps_ensure)
+cp -R "$TREE/bin" "$TREE/lib" "$TREE/share" "$TREE/setup.sh" "$C/"
 OUT=$(env PATH="$PATH" sh "$C/setup.sh" install 2>&1 </dev/null)
 RC=$?
 expect_rc 0 "install from a scratch clone"

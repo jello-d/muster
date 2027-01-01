@@ -6,6 +6,7 @@
 set -u
 
 H_NAME=deps
+# shellcheck source=SCRIPTDIR/harness_lib
 . "$(dirname -- "$0")/harness_lib"
 
 SETUP=$HERE/../setup.sh
@@ -59,4 +60,38 @@ printf 'runtime cmd no-such-r pkg-r\n' > "$L"
 MUSTER_DEPS_LIST=$L st check
 expect_rc 1 "a runtime miss on an otherwise clean install"
 
+
+# --- deps install, and install's deps hook (deps_install, deps_ensure) ------
+# One runtime dep, a file a stub apt-get creates; sudo and apt only log.
+mkdir -p "$_T/dstub"
+# shellcheck disable=SC2016  # stub bodies: they expand when the stub runs
+printf '%s\n' '#!/bin/sh' 'echo "apt-get $*" >> "$DLOG"' 'shift' \
+  'for p; do : > "$DHAVE-${p#pkg-}"; done' > "$_T/dstub/apt-get"
+# shellcheck disable=SC2016  # stub bodies: they expand when the stub runs
+printf '%s\n' '#!/bin/sh' 'echo "sudo $*" >> "$DLOG"' 'exec "$@"' \
+  > "$_T/dstub/sudo"
+chmod +x "$_T/dstub/apt-get" "$_T/dstub/sudo"
+DLOG=$_T/dlog DHAVE=$_T/dhave
+export DLOG DHAVE
+printf 'runtime file %s-a pkg-a\n' "$DHAVE" > "$L"
+SP=$_T/dstub:$PATH
+PATH=$SP MUSTER_DEPS_LIST=$L st deps install bogus
+expect_rc 1 "deps install with a bad scope"
+rm -f "$DLOG" "$DHAVE-a"
+PATH=$SP MUSTER_DEPS_LIST=$L st deps install
+expect_rc 0 "deps install"
+assert "deps install installed the missing dep" test -e "$DHAVE-a"
+assert "deps install is one sudo apt-get" \
+  test "$(cat "$DLOG" 2>/dev/null | head -1)" = 'sudo apt-get install pkg-a'
+assert "deps install says root is needed" has "$OUT$ERR" "needs root"
+rm -f "$DLOG" "$DHAVE-a"
+PATH=$SP MUSTER_DEPS_LIST=$L st install
+expect_rc 1 "an install off a terminal with a dep missing"
+assert "the failed install names the command" has "$OUT$ERR" \
+  "deps install (it needs root"
+assert "an install off a terminal runs no apt" test ! -e "$DLOG"
+PATH=$SP MUSTER_DEPS_LIST=$L DEPS_INTEGRATOR=drydock st install
+expect_rc 0 "an install under an integrator, a dep missing"
+assert "under an integrator the miss is named" has "$OUT$ERR" \
+  "WARNING: missing runtime dep"
 h_verdict

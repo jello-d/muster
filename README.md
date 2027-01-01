@@ -75,6 +75,7 @@ as before (both) and `check` notes it; a coming release will require it.
     ./setup.sh uninstall    remove the link and the copy, if they are ours
     ./setup.sh paths        where the command, payload, config, state live
     ./setup.sh deps         the system deps (share/deps), one per line
+    ./setup.sh deps install (the missing ones, with sudo apt-get)
 
 The installed copy (the payload) is built beside the live one, proven to
 run, then swapped in whole, so the install outlives the tree it came

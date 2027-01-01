@@ -14,6 +14,9 @@
 #   ./setup.sh test        run the in-repo suite (test/run)
 #   ./setup.sh version     the packaged version
 #   ./setup.sh deps        the system deps (share/deps), one per line
+#   ./setup.sh deps install [runtime|test|optional...]
+#                          install the missing ones (default runtime)
+#                          with sudo apt-get; `install` offers it
 #
 # POSIX sh, non-privileged: muster reads the user's own checkouts and
 # nothing root touches, so it lives in ~/.local (the house install-
@@ -129,6 +132,9 @@ _pay_stage() {
 }
 
 do_install() {
+  # Deps first, before anything is placed: on a terminal the missing ones
+  # are installed (sudo asks); off one the command is named and this fails.
+  deps_ensure "$DEPS_LIST" "$0" || return 1
   _pay_stage || exit 1
   mkdir -p "$_bin"
   ln -sfn "$_pay/bin/muster" "$_bin/muster"
@@ -218,7 +224,7 @@ do_check() {
     bad "the installed muster does not run: \`$_want help\` failed"
   fi
   _ck_clone_links
-  deps_report "$DEPS_LIST" '  ' || RC=1
+  deps_report "$DEPS_LIST" '  ' "$0" || RC=1
 }
 
 do_paths() {
@@ -231,6 +237,21 @@ do_paths() {
 }
 
 _U="usage: setup.sh [install|uninstall|check|paths|test|version|deps]"
+# _deps_verb deps [install [scope...]]: the list, or installing from it
+# (deps_install: what is missing, that root is needed, then sudo apt-get).
+# Any other argument is refused with 1: 2 would read as "not adopted".
+_deps_verb() {
+  [ "$#" -gt 1 ] || { deps_lines < "$DEPS_LIST"; return; }
+  [ "$2" = install ] || {
+    echo "setup.sh: deps takes only 'install' ('$2'): one list" >&2; exit 1; }
+  shift 2
+  for _ds; do
+    case $_ds in runtime|test|optional) ;;
+      *) echo "setup.sh: deps install: no scope '$_ds'" >&2; exit 1 ;; esac
+  done
+  deps_install "$DEPS_LIST" "$@"
+}
+
 case "${1:-install}" in
   install)   do_install ;;
   uninstall) do_uninstall ;;
@@ -238,10 +259,7 @@ case "${1:-install}" in
   paths)     do_paths ;;
   test)      exec sh "$_root/test/run" ;;
   version)   echo "$PKG $VERSION" ;;
-  deps)      [ "$#" -le 1 ] || {
-               echo "setup.sh: deps takes no option ('$2'): one list" >&2
-               exit 1; }
-             deps_lines < "$DEPS_LIST" ;;
+  deps)      _deps_verb "$@" ;;
   -h|--help|help) echo "$_U" ;;
   *) echo "$_U" >&2; exit 2 ;;
 esac
